@@ -184,26 +184,44 @@ def pre_tool_use(tool_name: str, tool_input: Any) -> tuple[bool, str]:
     return decision == "allow", reason
 
 
+_MAX_OUTPUT_CHARS = 200_000
+
+
 def post_tool_output(
     tool_name: str,
     tool_input: Any,
     tool_output: Any,
+    *,
+    capabilities: list[str] | None = None,
 ) -> dict[str, Any] | None:
     """Report the result of a tool call to ACP for audit + PII scan.
 
+    `capabilities` tells the gateway what the caller will do with the answer.
+    Pass ["output_rewrite"] only when the caller really replaces the tool's
+    output with the returned `modified_tool_response` — ACP then records the
+    redaction as applied. It is dropped when the string output had to be
+    truncated: a rewrite of the truncated text is not the whole output, so
+    it must not be recorded as applied to it.
+
     Returns the gateway response (possibly containing action="redact" or
-    "block" plus modified_output / reason). Returns None when no answer
-    could be obtained — the pre-call already announced the lapse, so this
-    side stays quiet.
+    "block" plus modified_tool_response / modified_output / reason). Returns
+    None when no answer could be obtained — the pre-call already announced
+    the lapse, so this side stays quiet.
     """
     out: Any
+    truncated = False
     if isinstance(tool_output, str):
-        out = tool_output[:200_000]
+        out = tool_output[:_MAX_OUTPUT_CHARS]
+        truncated = len(tool_output) > _MAX_OUTPUT_CHARS
     else:
         out = tool_output
-    return _post("/govern/tool-output", {
+    body: dict[str, Any] = {
         "tool_name": tool_name,
         "tool_input": tool_input,
         "tool_output": out,
         "hook_event_name": "PostToolUse",
-    }).body
+    }
+    caps = [c for c in (capabilities or []) if not (truncated and c == "output_rewrite")]
+    if caps:
+        body["capabilities"] = caps
+    return _post("/govern/tool-output", body).body
