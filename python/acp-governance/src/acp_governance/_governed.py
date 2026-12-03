@@ -24,8 +24,11 @@ def governed(name_or_fn: Any = None) -> Any:
     sees this as a tool result and can adapt.
 
     After the function runs, POST /govern/tool-output is fired for audit
-    and PII scanning. If the gateway returns action="redact", the redacted
-    version replaces the tool's output; action="block" yields a tool_error.
+    and PII scanning, declaring the `output_rewrite` capability. If the
+    gateway returns a `modified_tool_response` of the output's own type
+    (str, dict or list), it replaces the tool's output; otherwise, on
+    action="redact", the `modified_output` string does. action="block"
+    yields a tool_error.
 
     Fail-open: if the gateway is unreachable, the tool proceeds.
 
@@ -70,6 +73,29 @@ def _tool_input(args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
     return list(args)
 
 
+#: @governed always replaces the output with the gateway's rewrite, so it
+#: says so — ACP records the redaction as applied only when this is declared.
+_CAPABILITIES = ["output_rewrite"]
+
+
+def _same_shape(a: Any, b: Any) -> bool:
+    """str↔str, dict↔dict, list↔list. None, and anything else, never matches."""
+    return any(isinstance(a, t) and isinstance(b, t) for t in (str, dict, list))
+
+
+def _apply_post(result: Any, post: dict[str, Any] | None) -> Any:
+    if not post:
+        return result
+    if post.get("action") == "block":
+        return f"tool_error: {post.get('reason', 'output blocked by ACP policy')}"
+    rewritten = post.get("modified_tool_response")
+    if _same_shape(rewritten, result):
+        return rewritten
+    if post.get("action") == "redact" and "modified_output" in post:
+        return post["modified_output"]
+    return result
+
+
 def _wrap(fn: Callable[..., Any], tool_name: str) -> Callable[..., Any]:
     if inspect.iscoroutinefunction(fn):
         @functools.wraps(fn)
@@ -79,12 +105,8 @@ def _wrap(fn: Callable[..., Any], tool_name: str) -> Callable[..., Any]:
             if not allowed:
                 return f"tool_error: {reason or 'denied by ACP policy'}"
             result = await fn(*args, **kwargs)
-            post = post_tool_output(tool_name, tool_input, result)
-            if post and post.get("action") == "redact" and "modified_output" in post:
-                return post["modified_output"]
-            if post and post.get("action") == "block":
-                return f"tool_error: {post.get('reason', 'output blocked by ACP policy')}"
-            return result
+            post = post_tool_output(tool_name, tool_input, result, capabilities=list(_CAPABILITIES))
+            return _apply_post(result, post)
 
         return async_wrapper
 
@@ -95,11 +117,7 @@ def _wrap(fn: Callable[..., Any], tool_name: str) -> Callable[..., Any]:
         if not allowed:
             return f"tool_error: {reason or 'denied by ACP policy'}"
         result = fn(*args, **kwargs)
-        post = post_tool_output(tool_name, tool_input, result)
-        if post and post.get("action") == "redact" and "modified_output" in post:
-            return post["modified_output"]
-        if post and post.get("action") == "block":
-            return f"tool_error: {post.get('reason', 'output blocked by ACP policy')}"
-        return result
+        post = post_tool_output(tool_name, tool_input, result, capabilities=list(_CAPABILITIES))
+        return _apply_post(result, post)
 
     return sync_wrapper

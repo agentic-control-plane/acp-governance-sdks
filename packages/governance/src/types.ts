@@ -35,12 +35,26 @@ export interface PostToolOutputRequest {
   cwd?: string;
   client?: { name?: string; version?: string };
   hook_event_name?: "PostToolUse";
+  /**
+   * What the caller will do with the answer. `"output_rewrite"` means it
+   * replaces the tool's output with `modified_tool_response`; ACP records
+   * the redaction as applied only then.
+   */
+  capabilities?: string[];
 }
 
 export interface PostToolOutputResponse {
   action: PostAction;
   modified_output?: string;
+  /** The rewritten output in the original's own shape (string, object, array). */
+  modified_tool_response?: unknown;
   reason?: string;
+  pii?: {
+    types: string[];
+    count: number;
+    action: "detected" | "redacted" | "blocked";
+    applied: boolean;
+  };
   findings?: {
     pii?: { types: string[]; count: number };
     injection?: Record<string, number>;

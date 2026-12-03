@@ -42,6 +42,8 @@ def run(topic: str, authorization: str = Header(...)):
 4. On `allow`, the function runs. Result is sent to `/govern/tool-output` for audit.
 5. If gateway returns `action: "redact"`, the redacted output is returned to the caller.
 
+`@governed` declares the `output_rewrite` capability on its post call, because it replaces the output with the gateway's rewrite (`modified_tool_response`, in the output's own type, falling back to the `modified_output` string). ACP records a redaction as applied only when the caller declares `output_rewrite`; otherwise it is recorded as detected. Personal data removal itself is a workspace setting, off unless an admin turns it on.
+
 ## Fail-open
 
 Network errors, timeouts (5s), or a gateway answer with no decision → the tool proceeds with reason `"fail-open (<cause>): <detail>"`, where the cause is one of `not-configured` (no `set_context()` in scope), `unreachable`, or `gateway-error`. Governance is never a single point of failure for the agent — and never silent about it: the first ungoverned call per cause per process raises an `UngovernedWarning` (also logged on the `acp_governance` logger), and every ungoverned call appends a line to `~/.acp/lapse.log` (`ACP_LAPSE_LOG=<path>` overrides, `ACP_LAPSE_LOG=off` disables) — the same ledger the Claude Code hook writes. A 4xx that carries a decision (a 429 rate-limit deny, say) is honored as the verdict, not treated as an outage.
@@ -101,7 +103,7 @@ clear_context()
 
 # manual (if you need to hook somewhere other than a function boundary)
 pre_tool_use(tool_name, tool_input) -> (allowed, reason)
-post_tool_output(tool_name, tool_input, tool_output) -> response_dict | None
+post_tool_output(tool_name, tool_input, tool_output, *, capabilities=None) -> response_dict | None
 
 # config
 configure(base_url=..., timeout_s=..., client_header=...)

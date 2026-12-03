@@ -160,6 +160,8 @@ export async function preToolUse(
   };
 }
 
+const MAX_OUTPUT_CHARS = 200_000;
+
 /**
  * Report the result of a tool call to ACP. POSTs to /govern/tool-output.
  *
@@ -167,21 +169,31 @@ export async function preToolUse(
  * it is returned so the caller can optionally swap `tool_output` for the
  * server-redacted version or drop the result. Returns null when no answer
  * could be obtained — the pre-call already announced the lapse.
+ *
+ * `opts.capabilities` tells the gateway what the caller will do with the
+ * answer. Pass `["output_rewrite"]` only when the caller really replaces the
+ * output with `modified_tool_response` — ACP then records the redaction as
+ * applied. It is dropped when a string output had to be truncated: a rewrite
+ * of the truncated text is not the whole output.
  */
 export async function postToolOutput(
   toolName: string,
   toolInput: unknown,
   toolOutput: unknown,
+  opts: { capabilities?: string[] } = {},
 ): Promise<PostToolOutputResponse | null> {
   const ctx = getContext();
+  const truncated = typeof toolOutput === "string" && toolOutput.length > MAX_OUTPUT_CHARS;
+  const capabilities = (opts.capabilities ?? []).filter((c) => !(truncated && c === "output_rewrite"));
   const body: PostToolOutputRequest = {
     tool_name: toolName,
     tool_input: toolInput,
-    tool_output: typeof toolOutput === "string" ? toolOutput.slice(0, 200_000) : toolOutput,
+    tool_output: typeof toolOutput === "string" ? toolOutput.slice(0, MAX_OUTPUT_CHARS) : toolOutput,
     hook_event_name: "PostToolUse",
     ...(ctx?.sessionId && { session_id: ctx.sessionId }),
     ...(ctx?.agentTier && { agent_tier: ctx.agentTier }),
     ...(ctx?.agentName && { agent_name: ctx.agentName }),
+    ...(capabilities.length > 0 ? { capabilities } : {}),
   };
   return (await post<PostToolOutputRequest, PostToolOutputResponse>("/govern/tool-output", body)).body;
 }

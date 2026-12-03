@@ -43,6 +43,8 @@ app.post("/run", async (req, res) => {
 4. On `allow`, your handler runs. Result is sent to `/govern/tool-output` for audit.
 5. If gateway returns `action: "redact"`, the redacted output is returned to the caller.
 
+With the default `onRedact: "replace"`, `governed()` declares the `output_rewrite` capability on its post call, because it replaces the output with the gateway's rewrite (`modified_tool_response`, in the output's own shape, falling back to the `modified_output` string). ACP records a redaction as applied only when the caller declares `output_rewrite`; with `onRedact: "keep"` nothing is declared and it is recorded as detected. Personal data removal itself is a workspace setting, off unless an admin turns it on.
+
 ## Fail-open
 
 Network errors, timeouts (5s default), or a gateway answer with no decision → the tool proceeds with reason `"fail-open (<cause>): <detail>"`, where the cause is one of `not-configured` (no `withContext()` in scope), `unreachable`, or `gateway-error`. Governance is never a single point of failure for the agent — and never silent about it: the first ungoverned call per cause per process is announced on `console.warn`, and every ungoverned call appends a line to `~/.acp/lapse.log` (`ACP_LAPSE_LOG=<path>` overrides, `ACP_LAPSE_LOG=off` disables) — the same ledger the Claude Code hook writes. A 4xx that carries a decision (a 429 rate-limit deny, say) is honored as the verdict, not treated as an outage.
@@ -99,7 +101,7 @@ withContext(ctx, fn): Promise<T>
 getContext(): GovernanceContext | undefined
 
 preToolUse(toolName, toolInput?): Promise<{ allowed, reason, decision }>
-postToolOutput(toolName, toolInput, toolOutput): Promise<PostToolOutputResponse | null>
+postToolOutput(toolName, toolInput, toolOutput, opts?: { capabilities? }): Promise<PostToolOutputResponse | null>
 
 governed<I, O>(toolName, handler, opts?): AsyncHandler<I, O | string>
 
