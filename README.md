@@ -9,6 +9,12 @@ The adapters cover server-deployed agent frameworks: CrewAI, LangChain, Pydantic
 
 See it in working code: the [Governed Agent Recipes](https://agenticcontrolplane.com/series/governed-recipes): four runnable Python agents (~200 lines each) built on these SDKs. Concepts: [runtime authorization](https://agenticcontrolplane.com/what-is-runtime-authorization) · [Anthropic Agent SDK integration guide](https://agenticcontrolplane.com/integrations/anthropic-agent-sdk)
 
+## Choose your integration
+
+- **You write the tool handler:** start with the [TypeScript core](packages/governance) or [Python core](python/acp-governance). Once connected, invoke a wrapped read-only tool and look for its decision in [Activity → Calls](https://cloud.agenticcontrolplane.com/activity).
+- **You use a framework:** choose the matching adapter below. The [quick starts](#quick-starts) show where the wrapper belongs in an existing application.
+- **You use a coding agent rather than writing one:** [install an agent hook](https://github.com/agentic-control-plane/acp-install) instead. The SDK only checks calls routed through it.
+
 ## Packages
 
 **Node / TypeScript** (`packages/`):
@@ -25,6 +31,7 @@ See it in working code: the [Governed Agent Recipes](https://agenticcontrolplane
 | [`acp-governance`](python/acp-governance) | Thin core SDK, framework-agnostic. | [![PyPI](https://img.shields.io/pypi/v/acp-governance)](https://pypi.org/project/acp-governance/) |
 | [`acp-crewai`](python/acp-crewai) | Adapter for CrewAI (includes `install_crew_hooks` for inter-agent handoff capture). | [![PyPI](https://img.shields.io/pypi/v/acp-crewai)](https://pypi.org/project/acp-crewai/) |
 | [`acp-langchain`](python/acp-langchain) | Adapter for LangChain / LangGraph, plus Deep Agents with subagent coverage (`acp_langchain.deepagents`). | [![PyPI](https://img.shields.io/pypi/v/acp-langchain)](https://pypi.org/project/acp-langchain/) |
+| [`acp-pydantic-ai`](python/acp-pydantic-ai) | Adapter for Pydantic AI. | [Source and setup](python/acp-pydantic-ai) |
 
 ## Quick starts
 
@@ -101,7 +108,7 @@ npm run typecheck   # across the workspace
 
 # Python — install each package editable into a venv
 python -m venv .venv && source .venv/bin/activate
-pip install -e python/acp-governance -e python/acp-crewai -e python/acp-langchain
+pip install -e python/acp-governance -e python/acp-crewai -e python/acp-langchain -e python/acp-pydantic-ai
 ```
 
 ## Repo layout
@@ -115,6 +122,7 @@ python/                               # PyPI packages (each standalone)
   acp-governance/
   acp-crewai/
   acp-langchain/
+  acp-pydantic-ai/
 ```
 
 ## Status
